@@ -1,0 +1,5 @@
+/build
+# 엔진 빌드 결과물 (mobile-engine/stage.py 가 채움) — 용량이 커서 저장소에 넣지 않는다
+/src/main/jniLibs/
+/src/main/assets/
+/build-report/

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 안드로이드 9 이하: 다운로드/문서변환기 에 저장한 결과를 열기·공유 -->
+    <external-path name="downloads" path="Download/" />
+</paths>

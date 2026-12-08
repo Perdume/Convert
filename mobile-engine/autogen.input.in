@@ -1,0 +1,32 @@
+# Convert 엔진용 LibreOffice 안드로이드(arm64) 빌드 설정
+# build.sh가 @ANDROID_NDK@ / @ANDROID_SDK@ 자리를 실제 경로로 바꿔 autogen.input으로 씁니다.
+--build=x86_64-unknown-linux-gnu
+--with-distro=LibreOfficeAndroidAarch64
+--with-android-ndk=@ANDROID_NDK@
+--with-android-sdk=@ANDROID_SDK@
+--with-android-package-name=com.convert.app
+--with-android-api-level=24
+--enable-release-build
+--disable-debug
+--disable-symbols
+--disable-dbgutil
+--without-java
+--disable-scripting
+--disable-database-connectivity
+--disable-extensions
+--disable-avmedia
+--disable-pdfimport
+--disable-report-builder
+--disable-lotuswordpro
+--disable-coinmp
+--disable-lpsolve
+--disable-sdremote
+--disable-ldap
+--disable-gpgmepp
+--disable-zxing
+--disable-online-update
+--with-galleries=no
+--without-templates
+--without-help
+--without-myspell-dicts
+--with-lang=en-US
