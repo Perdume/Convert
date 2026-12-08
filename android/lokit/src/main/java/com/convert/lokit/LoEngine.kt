@@ -131,19 +131,22 @@ object LoEngine {
                 if (passwordAsked > 0) throw PasswordRequired(wrongPassword = password != null)
                 val err = runCatching { o.error }.getOrNull().orEmpty()
                 Log.w(TAG, "documentLoad failed: $err")
-                throw ConversionFailed("문서를 열지 못했습니다. 파일이 손상되었거나 지원하지 않는 형식일 수 있습니다.")
+                throw ConversionFailed("문서를 열지 못했습니다. 파일이 손상되었거나 지원하지 않는 형식일 수 있습니다." + detail(err))
             }
             try {
                 val ok = doc.saveAs(output.toURI().toString().replace("file:/", "file:///"), format, filterOptions(format))
                 if (ok == 0 || !output.exists() || output.length() == 0L) {
-                    Log.w(TAG, "saveAs($format) failed: ${runCatching { o.error }.getOrNull()}")
-                    throw ConversionFailed("변환 결과를 저장하지 못했습니다.")
+                    val err = runCatching { o.error }.getOrNull().orEmpty()
+                    Log.w(TAG, "saveAs($format) failed: $err")
+                    throw ConversionFailed("변환 결과를 저장하지 못했습니다." + detail(err))
                 }
             } finally {
                 doc.destroy()
             }
         }
     }
+
+    private fun detail(err: String): String = if (err.isBlank()) "" else "\n[자세히] ${err.trim().take(300)}"
 
     /** 형식별 저장 옵션. 비워 두면 LibreOffice 기본값(데스크톱 --convert-to 와 같음). */
     @Suppress("UNUSED_PARAMETER")
