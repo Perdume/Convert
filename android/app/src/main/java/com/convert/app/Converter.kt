@@ -141,7 +141,7 @@ class Converter(private val context: Context) {
             mod.callAttr("hwp_to_odt", src.path, odt.path)
         } catch (e: PyException) {
             Log.w(TAG, "hwp_to_odt failed", e)
-            throw UserError("한글(HWP) 파일을 읽지 못했습니다. 암호가 걸렸거나(배포용 문서 포함) 지원하지 않는 버전일 수 있습니다.")
+            throw UserError("한글(HWP) 파일을 읽지 못했습니다. 암호가 걸렸거나(배포용 문서 포함) 지원하지 않는 버전일 수 있습니다." + detail(e))
         }
         if (!odt.exists() || odt.length() == 0L) throw UserError("한글(HWP) 파일을 읽지 못했습니다.")
         return odt
@@ -152,7 +152,7 @@ class Converter(private val context: Context) {
         try {
             LoEngine.convert(context, withExtension(src, out.parentFile!!), out, format, password)
         } catch (e: LoEngine.EngineUnavailable) {
-            throw UserError(e.message ?: "문서 엔진을 쓸 수 없습니다.")
+            throw UserError((e.message ?: "문서 엔진을 쓸 수 없습니다.") + (e.cause?.let { detail(it) } ?: ""))
         } catch (e: LoEngine.PasswordRequired) {
             throw NeedPassword(e.wrongPassword)
         } catch (e: LoEngine.ConversionFailed) {
@@ -204,8 +204,14 @@ class Converter(private val context: Context) {
             mod.callAttr(fn, arg, out.path)
         } catch (e: PyException) {
             Log.w(TAG, "$fn failed", e)
-            throw UserError("결과 문서를 만들지 못했습니다.")
+            throw UserError("결과 문서를 만들지 못했습니다." + detail(e))
         }
+    }
+
+    /** 원인을 찾을 수 있게 실제 오류의 마지막 줄을 안내 문구 뒤에 붙인다 (휴대폰만으로는 로그를 볼 수 없어서). */
+    private fun detail(e: Throwable): String {
+        val line = e.message?.trim()?.lineSequence()?.lastOrNull { it.isNotBlank() }?.take(300)
+        return if (line.isNullOrEmpty()) "" else "\n[자세히] $line"
     }
 
     companion object {

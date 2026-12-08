@@ -70,6 +70,12 @@ chaquopy {
             install("olefile==0.47")
             install("six==1.17.0")
             install("lxml==5.3.0")
+            // --no-deps 라서 lxml·Pillow 가 쓰는 네이티브 라이브러리(.so)도 직접 적어야 한다.
+            // 빠지면 기기에서 import 가 실패한다 (android/ci/check_native_deps.py 로 확인).
+            install("chaquopy-libxml2==2.9.8")
+            install("chaquopy-libxslt==1.1.32")
+            install("chaquopy-freetype==2.9.1")
+            install("chaquopy-libjpeg==1.5.3")
             install("python-pptx==1.0.2")
             install("XlsxWriter==3.2.0")
             install("python-docx==1.2.0")
@@ -98,4 +104,15 @@ dependencies {
     }
 
     testImplementation("junit:junit:4.13.2")
+}
+
+// 릴리스 APK를 만든 뒤, Python 패키지가 쓰는 네이티브 라이브러리가 빠지지 않았는지 확인한다.
+tasks.register<Exec>("checkPythonNativeDeps") {
+    commandLine(
+        "python3", rootProject.file("ci/check_native_deps.py").path,
+        layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile.path,
+    )
+}
+afterEvaluate {
+    tasks.named("assembleRelease") { finalizedBy("checkPythonNativeDeps") }
 }
