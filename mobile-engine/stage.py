@@ -167,6 +167,57 @@ def size_report(lokit: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def engine_breakdown(cfg: dict, builddir: Path) -> str:
+    """엔진 .so 안에서 무엇이 큰지 대략 나눠 본다 (다음에 무엇을 뺄지 정하는 자료).
+    strip 하기 전 파일의 기호(symbol) 크기를 이름 앞부분으로 묶는다. 실패해도 빌드는 계속한다."""
+    so = builddir / "android/obj/local" / cfg["ANDROID_APP_ABI"] / "liblo-native-code.so"
+    ndk_bin = Path(cfg.get("ANDROID_NDK_DIR", "")) / "toolchains/llvm/prebuilt/linux-x86_64/bin"
+    lines = ["", "[엔진 .so 구성 — 섹션]"]
+    try:
+        out = subprocess.run([str(ndk_bin / "llvm-size"), "-A", str(so)], capture_output=True, text=True, check=True).stdout
+        secs = []
+        for ln in out.splitlines():
+            parts = ln.split()
+            if len(parts) >= 2 and parts[0].startswith(".") and parts[1].isdigit():
+                secs.append((int(parts[1]), parts[0]))
+        for size, name in sorted(secs, reverse=True)[:12]:
+            lines.append(f"{size / 1e6:8.2f} MB  {name}")
+
+        out = subprocess.run([str(ndk_bin / "llvm-nm"), "--defined-only", "--print-size", "--demangle", str(so)],
+                             capture_output=True, text=True, check=True).stdout
+        import re
+        groups: dict[str, int] = {}
+        total = 0
+        for ln in out.splitlines():
+            parts = ln.split(None, 3)
+            if len(parts) < 4:
+                continue
+            try:
+                size = int(parts[1], 16)
+            except ValueError:
+                continue
+            name = parts[3]
+            for prefix in ("vtable for ", "typeinfo for ", "typeinfo name for ", "non-virtual thunk to ",
+                           "virtual thunk to ", "guard variable for "):
+                if name.startswith(prefix):
+                    name = name[len(prefix):]
+            name = re.sub(r"^\(anonymous namespace\)::", "", name)
+            if "::" in name.split("(")[0]:
+                key = name.split("(")[0].split("::")[0] + "::"
+            else:
+                m = re.match(r"[A-Za-z]+?(?=[A-Z_0-9]|$)|[A-Za-z_]+", name)
+                key = (name[:2] if re.match(r"[A-Z][a-z][A-Z]", name) else (m.group(0) if m else name)[:12]) + "*"
+            key = re.sub(r"<.*", "", key)
+            groups[key] = groups.get(key, 0) + size
+            total += size
+        lines += ["", f"[엔진 .so 구성 — 이름 앞부분별 기호 크기, 합계 {total / 1e6:.1f} MB]"]
+        for key, size in sorted(groups.items(), key=lambda kv: -kv[1])[:70]:
+            lines.append(f"{size / 1e6:8.2f} MB  {key}")
+    except Exception as e:  # 분석은 참고용
+        lines.append(f"(분석 실패: {e})")
+    return "\n".join(lines) + "\n"
+
+
 def main() -> None:
     if len(sys.argv) != 3:
         print(__doc__)
@@ -252,7 +303,7 @@ def main() -> None:
         if (instdir / name).exists():
             copy(instdir / name, assets / "licenses" / f"libreoffice-{name}.txt")
 
-    report = size_report(lokit)
+    report = size_report(lokit) + engine_breakdown(cfg, builddir)
     (lokit / "build-report").mkdir(exist_ok=True)
     (lokit / "build-report/size-report.txt").write_text(report, encoding="utf-8")
     print(report)
