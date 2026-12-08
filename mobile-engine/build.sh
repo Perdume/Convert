@@ -44,7 +44,7 @@ if [ "$DO_DEPS" = 1 ]; then
   say "빌드 도구 설치"
   sudo apt-get update
   sudo apt-get install -y git build-essential autoconf automake bison ccache flex gperf libtool \
-    make nasm pkg-config zip unzip xsltproc libxml2-utils python3 python3-dev gettext \
+    make nasm pkg-config zip unzip xsltproc libxml2-utils python3 python3-dev python3-venv gettext \
     libfontconfig1-dev libnss3-dev icu-devtools openjdk-17-jdk wget curl
 fi
 

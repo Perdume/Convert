@@ -59,7 +59,9 @@ android {
 
 chaquopy {
     defaultConfig {
-        version = "3.13"
+        // 빌드하는 컴퓨터에도 같은 버전의 Python이 있어야 한다 (Chaquopy 요구 사항).
+        // 우분투 24.04(WSL·GitHub Actions)의 기본 Python이 3.12 라서 3.12 로 맞춘다.
+        version = "3.12"
         pip {
             // 의존성은 아래에 직접 적는다: pyhwp 가 끌어오는 cryptography(배포용 문서 전용)를 빼서 용량을 줄이기 위해
             options("--no-deps")
