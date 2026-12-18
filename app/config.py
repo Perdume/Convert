@@ -19,6 +19,11 @@ RATE_LIMIT_WINDOW = 60
 
 APP_VERSION = "1.1.0"
 
+# 엔진 모드: 값이 있으면 이 서버는 다른 서비스(커넥터)가 서버끼리 호출하는 변환 엔진으로만 돈다.
+# 변환·다운로드 API는 X-Engine-Secret 헤더가 이 값과 같은 요청만 받고, IP 레이트리밋은 적용하지 않는다
+# (모든 요청이 호출하는 서비스 한 곳에서 오기 때문). 비워 두면 지금까지와 똑같이 동작한다.
+ENGINE_SHARED_SECRET = os.environ.get("ENGINE_SHARED_SECRET") or None
+
 # 입력 형식별로 변환 가능한 출력 형식. 웹 화면과 안드로이드 앱은 /api/info로
 # 이 표를 받아 선택지를 그리므로, 변환 경로를 추가할 때는 여기만 고치면 된다.
 CONVERSIONS: dict[str, tuple[str, ...]] = {
