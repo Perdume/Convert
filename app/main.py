@@ -10,6 +10,7 @@
   - 외부 API로 파일을 전송하지 않음 (전 과정 서버 내부 처리)
 """
 import asyncio
+import hmac
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -50,11 +51,32 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 app.add_middleware(security.SecurityHeadersMiddleware)
 
 
+def _engine_mode() -> bool:
+    # 요청마다 읽는다 — 테스트가 설정을 바꿔 가며 두 모드를 모두 확인할 수 있게
+    return bool(config.ENGINE_SHARED_SECRET)
+
+
+def _require_engine_secret(request: Request) -> None:
+    """엔진 모드: 공유 비밀이 맞는 요청만 받는다. 비교는 시간 차이가 나지 않게 한다."""
+    given = request.headers.get("x-engine-secret", "")
+    if not hmac.compare_digest(given.encode(), config.ENGINE_SHARED_SECRET.encode()):
+        raise HTTPException(401, "인증이 필요합니다.")
+
+
+@app.get("/")
+async def root():
+    # 엔진 모드에서는 웹 화면을 내지 않는다 (올려도 변환이 거부되므로). 상태 확인용 응답만 준다.
+    if _engine_mode():
+        return {"service": "convert", "mode": "engine"}
+    return FileResponse(config.STATIC_DIR / "index.html", media_type="text/html")
+
+
 @app.get("/api/info")
 async def api_info():
     """서버 상태·제한값·변환 가능 조합. 앱의 연결 테스트(무료 서버 깨우기)에도 쓰인다."""
     return {
         "service": "convert",
+        "mode": "engine" if _engine_mode() else "web",
         "version": config.APP_VERSION,
         "ready": config.SOFFICE is not None,
         "max_upload_mb": config.MAX_UPLOAD_BYTES // (1024 * 1024),
@@ -70,12 +92,15 @@ async def api_convert(
     file: UploadFile = File(...),
     target: str = Form(...),
 ):
-    client_ip = request.client.host if request.client else "unknown"
-    wait = rate_limiter.check(client_ip)
-    if wait:
-        # Retry-After: 클라이언트가 몇 초 뒤 재시도하면 되는지 알려준다 (일괄 변환용)
-        raise HTTPException(429, f"요청이 너무 많습니다. {wait}초 후 다시 시도해주세요.",
-                            headers={"Retry-After": str(wait)})
+    if _engine_mode():
+        _require_engine_secret(request)
+    else:
+        client_ip = request.client.host if request.client else "unknown"
+        wait = rate_limiter.check(client_ip)
+        if wait:
+            # Retry-After: 클라이언트가 몇 초 뒤 재시도하면 되는지 알려준다 (일괄 변환용)
+            raise HTTPException(429, f"요청이 너무 많습니다. {wait}초 후 다시 시도해주세요.",
+                                headers={"Retry-After": str(wait)})
 
     target = target.lower().strip()
     if target not in config.OUTPUT_FORMATS:
@@ -133,7 +158,10 @@ async def api_convert(
 
 
 @app.get("/api/download/{token}")
-async def api_download(token: str):
+async def api_download(request: Request, token: str):
+    if _engine_mode():
+        # 토큰을 찾기 전에 검사한다 — 거부된 요청이 1회용 다운로드를 써 버리지 않게
+        _require_engine_secret(request)
     job = job_store.get(token)
     if not job or not job.result_path or not job.result_path.exists():
         raise HTTPException(404, "파일이 존재하지 않거나 이미 삭제되었습니다.")

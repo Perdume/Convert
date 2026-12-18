@@ -105,3 +105,62 @@ def test_pptx_to_pdf(client):
     assert r.status_code == 200, r.text
     d = client.get(f"/api/download/{r.json()['token']}")
     assert d.content.startswith(b"%PDF-")
+
+
+# ---------- 엔진 모드 (ENGINE_SHARED_SECRET) ----------
+
+SECRET = "s3cret"
+AUTH = {"X-Engine-Secret": SECRET}
+
+
+@pytest.fixture()
+def engine(client, monkeypatch):
+    monkeypatch.setattr(config, "ENGINE_SHARED_SECRET", SECRET, raising=False)
+    return client
+
+
+def test_engine_mode_rejects_missing_or_wrong_secret(engine):
+    r = engine.post("/api/convert", data={"target": "pptx"},
+                    files={"file": ("a.pdf", make_pdf(), "application/pdf")})
+    assert r.status_code == 401
+    r = engine.post("/api/convert", data={"target": "pptx"},
+                    files={"file": ("a.pdf", make_pdf(), "application/pdf")},
+                    headers={"X-Engine-Secret": "wrong"})
+    assert r.status_code == 401
+
+
+def test_engine_mode_skips_ip_rate_limit(engine):
+    # 모든 요청이 커넥터 한 곳에서 오므로 IP 제한을 걸면 서비스 전체가 막힌다
+    for _ in range(config.RATE_LIMIT_MAX + 1):
+        r = engine.post("/api/convert", data={"target": "pdf"},
+                        files={"file": ("a.txt", b"x", "text/plain")}, headers=AUTH)
+        assert r.status_code == 400
+
+
+def test_engine_mode_download_requires_secret(engine):
+    r = engine.post("/api/convert", data={"target": "pptx"},
+                    files={"file": ("a.pdf", make_pdf(1), "application/pdf")}, headers=AUTH)
+    assert r.status_code == 200, r.text
+    token = r.json()["token"]
+
+    # 비밀 없는 요청은 거부되고, 1회용 다운로드를 써 버리지도 않는다
+    assert engine.get(f"/api/download/{token}").status_code == 401
+    assert engine.get(f"/api/download/{token}", headers=AUTH).status_code == 200
+
+
+def test_engine_mode_root_is_json(engine):
+    r = engine.get("/")
+    assert r.status_code == 200
+    assert r.json() == {"service": "convert", "mode": "engine"}
+
+
+def test_info_reports_mode(client, monkeypatch):
+    assert client.get("/api/info").json()["mode"] == "web"
+    monkeypatch.setattr(config, "ENGINE_SHARED_SECRET", SECRET, raising=False)
+    assert client.get("/api/info").json()["mode"] == "engine"
+
+
+def test_web_mode_root_serves_the_page(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
