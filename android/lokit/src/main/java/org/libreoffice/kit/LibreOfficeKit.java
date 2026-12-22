@@ -47,27 +47,29 @@ public final class LibreOfficeKit
 
     static boolean initializeDone = false;
 
-    // This init() method should be called from the upper Java level of
-    // LO-based apps.
-    // [convert-engine] Activity 대신 Context를 받는다 — 화면 없는 변환 서비스에서 초기화하기 위해.
-    public static synchronized void init(Context activity)
+    // [convert-engine] 엔진을 앱 안이 아니라 내려받은 엔진 팩(코드 없는 APK)에서 불러온다.
+    //   enginePack   : 엔진 팩 파일 경로 — 네이티브 쪽이 이 파일을 mmap 해서 assets 목록을 읽는다
+    //   engineAssets : 엔진 팩의 AssetManager — 네이티브 쪽이 assets 내용을 이걸로 읽는다
+    //   libPrefix    : .so 를 불러올 위치. "<팩 경로>!/lib/arm64-v8a/" 또는 풀어 둔 폴더 + "/"
+    public static synchronized void init(Context context, String enginePack, AssetManager engineAssets, String libPrefix)
     {
         if (initializeDone) {
             return;
         }
 
-        mgr = activity.getResources().getAssets();
+        NativeLibLoader.load(libPrefix);
 
-        ApplicationInfo applicationInfo = activity.getApplicationInfo();
+        mgr = engineAssets;
+
+        ApplicationInfo applicationInfo = context.getApplicationInfo();
         String dataDir = applicationInfo.dataDir;
         Log.i(LOGTAG, String.format("Initializing LibreOfficeKit, dataDir=%s\n", dataDir));
 
         redirectStdio(true);
 
-        String cacheDir = activity.getApplicationContext().getCacheDir().getAbsolutePath();
-        String apkFile = activity.getApplicationContext().getPackageResourcePath();
+        String cacheDir = context.getApplicationContext().getCacheDir().getAbsolutePath();
 
-        if (!initializeNative(dataDir, cacheDir, apkFile, mgr)) {
+        if (!initializeNative(dataDir, cacheDir, enginePack, mgr)) {
             Log.e(LOGTAG, "Initialize native failed!");
             return;
         }
@@ -78,39 +80,24 @@ public final class LibreOfficeKit
     public static synchronized boolean isInitialized() {
         return initializeDone;
     }
-
-    // Now with static loading we always have all native code in one native
-    // library which we always call liblo-native-code.so, regardless of the
-    // app. The library has already been unpacked into /data/data/<app
-    // name>/lib at installation time by the package manager.
-    static {
-        NativeLibLoader.load();
-    }
 }
 
 class NativeLibLoader {
         private static boolean done = false;
 
-        protected static synchronized void load() {
+        // [convert-engine] System.loadLibrary(이름) 대신 엔진 팩 안의 파일을 경로로 불러온다.
+        // 순서가 중요하다: 뒤의 라이브러리가 앞의 것을 필요로 한다 (NSS → libc++ → 엔진 본체).
+        private static final String[] LIBS = {
+            "nspr4", "plds4", "plc4", "nssutil3", "freebl3", "sqlite3", "softokn3", "nss3",
+            "nssckbi", "nssdbm3", "smime3", "ssl3", "c++_shared", "lo-native-code",
+        };
+
+        protected static synchronized void load(String prefix) {
             if (done)
                 return;
-            System.loadLibrary("nspr4");
-            System.loadLibrary("plds4");
-            System.loadLibrary("plc4");
-            System.loadLibrary("nssutil3");
-            System.loadLibrary("freebl3");
-            System.loadLibrary("sqlite3");
-            System.loadLibrary("softokn3");
-            System.loadLibrary("nss3");
-            System.loadLibrary("nssckbi");
-            System.loadLibrary("nssdbm3");
-            System.loadLibrary("smime3");
-            System.loadLibrary("ssl3");
-
-            System.loadLibrary("c++_shared");
-            System.loadLibrary("lo-native-code");
+            for (String lib : LIBS) {
+                System.load(prefix + "lib" + lib + ".so");
+            }
             done = true;
         }
 }
-
-/* vim:set shiftwidth=4 softtabstop=4 expandtab: */

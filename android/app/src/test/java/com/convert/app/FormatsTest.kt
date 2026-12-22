@@ -65,7 +65,36 @@ class FormatsTest {
     @Test fun ppt() = assertEquals(SrcFormat.PPT, Formats.detect(ole("PowerPoint Document", "Current User")))
     @Test fun encrypted() = assertEquals(SrcFormat.ENCRYPTED_OFFICE, Formats.detect(ole("EncryptionInfo", "EncryptedPackage")))
 
+    @Test fun hwpx() = assertEquals(SrcFormat.HWPX, Formats.detect(zip("mimetype" to "application/hwp+zip", "Contents/section0.xml" to "<s/>")))
+    @Test fun hwpxWithoutMimetype() = assertEquals(SrcFormat.HWPX, Formats.detect(zip("Contents/section0.xml" to "<s/>")))
+    @Test fun ott() = assertEquals(SrcFormat.OTT, Formats.detect(zip("mimetype" to "application/vnd.oasis.opendocument.text-template")))
+    @Test fun odg() = assertEquals(SrcFormat.ODG, Formats.detect(zip("mimetype" to "application/vnd.oasis.opendocument.graphics")))
+
+    @Test fun gif() = assertEquals(SrcFormat.IMAGE, Formats.detect(file("GIF89a\u0001\u0000\u0001\u0000".toByteArray(Charsets.ISO_8859_1))))
+    @Test fun webp() = assertEquals(SrcFormat.IMAGE, Formats.detect(file("RIFF\u0010\u0000\u0000\u0000WEBPVP8 ".toByteArray(Charsets.ISO_8859_1))))
+    @Test fun bmp() = assertEquals(SrcFormat.IMAGE, Formats.detect(file("BM\u0036\u0010\u0000\u0000\u0000\u0000\u0000\u0000\u0036\u0000".toByteArray(Charsets.ISO_8859_1))))
+    @Test fun heic() = assertEquals(SrcFormat.IMAGE, Formats.detect(file("\u0000\u0000\u0000\u0018ftypheic\u0000\u0000\u0000\u0000mif1heic".toByteArray(Charsets.ISO_8859_1))))
+    /** MP4 동영상도 ftyp 로 시작하지만 사진이 아니다 */
+    @Test fun mp4IsNotImage() = assertNull(Formats.detect(file("\u0000\u0000\u0000\u0018ftypisom\u0000\u0000\u0002\u0000isomiso2".toByteArray(Charsets.ISO_8859_1))))
+
+    @Test fun html() = assertEquals(SrcFormat.HTML, Formats.detect(file("<!DOCTYPE html>\n<html><body>안녕</body></html>".toByteArray())))
+    @Test fun htmlFragment() = assertEquals(SrcFormat.HTML, Formats.detect(file("\uFEFF<HTML><HEAD></HEAD><BODY>x</BODY></HTML>".toByteArray())))
+    @Test fun svg() = assertEquals(SrcFormat.SVG, Formats.detect(file("<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>".toByteArray())))
+    @Test fun fodt() = assertEquals(SrcFormat.FODT, Formats.detect(file(
+        "<?xml version=\"1.0\"?><office:document office:mimetype=\"application/vnd.oasis.opendocument.text\">".toByteArray())))
+    /** 한국어 윈도우 메모장 파일 (CP949) */
+    @Test fun cp949Text() {
+        val f = file("안녕하세요. 메모장에서 저장한 글입니다.\r\n".toByteArray(java.nio.charset.Charset.forName("x-windows-949")))
+        assertEquals(SrcFormat.TXT, Formats.detect(f))
+        assertEquals("x-windows-949", Formats.textCharset(f.readBytes())!!.name())
+    }
+    @Test fun utf16Text() = assertEquals(SrcFormat.TXT, Formats.detect(file(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "한글".toByteArray(Charsets.UTF_16LE))))
+    @Test fun xmlIsPlainText() = assertEquals(SrcFormat.TXT, Formats.detect(file("<?xml version=\"1.0\"?><data><x>1</x></data>".toByteArray())))
+
     @Test fun targets() {
+        assertFalse(Target.HWPX in Formats.targetsFor(SrcFormat.HWPX))
+        assertTrue(Target.PDF in Formats.targetsFor(SrcFormat.HWPX))
+        assertFalse(Target.TXT in Formats.targetsFor(SrcFormat.ODG))
         assertFalse(Target.PDF in Formats.targetsFor(SrcFormat.PDF))
         assertTrue(Target.DOCX in Formats.targetsFor(SrcFormat.HWP))
         assertFalse(Target.TXT in Formats.targetsFor(SrcFormat.PPTX))

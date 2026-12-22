@@ -14,6 +14,7 @@ import java.util.zip.ZipOutputStream
  * 변환 경로 (서버 app/convert.py 와 같은 규칙, 엔진만 기기 안에 있음)
  *
  *   HWP → PDF/DOCX/TXT        : pyhwp(HWP→ODT) → LibreOffice
+ *   HWPX → PDF/DOCX/TXT       : hwpx_odt.py(HWPX→ODT) → LibreOffice
  *   문서·슬라이드 → PDF        : LibreOffice
  *   문서 → DOCX/TXT, 슬라이드 → PPTX : LibreOffice (편집 가능한 결과)
  *   그 밖의 → PPTX/DOCX/HWPX   : PDF로 만든 뒤 페이지를 이미지로 배치 (Python)
@@ -33,11 +34,11 @@ class Converter(private val context: Context) {
     }
     private val mod by lazy { py.getModule("convert_py") }
 
-    fun engineBundled() = LoEngine.isBundled(context)
+    fun engineInstalled() = LoEngine.isInstalled(context)
 
     /** 엔진을 미리 띄워 첫 변환을 빠르게 */
     fun warmUp() {
-        runCatching { if (engineBundled()) LoEngine.init(context) }
+        runCatching { if (engineInstalled()) LoEngine.init(context) }
         runCatching { mod }
     }
 
@@ -84,7 +85,7 @@ class Converter(private val context: Context) {
             Target.PDF -> return toPdf(src, fmt, work, progress)
 
             Target.DOCX -> when {
-                fmt == SrcFormat.HWP -> lo(hwpToOdt(src, work, progress), out, "docx", progress)
+                fmt.isHangul -> lo(hangulToOdt(src, fmt, work, progress), out, "docx", progress)
                 fmt.isText -> lo(src, out, "docx", progress)
                 else -> pagesTo("pages_to_docx", toPdf(src, fmt, work, progress), out, work, progress)
             }
@@ -112,7 +113,7 @@ class Converter(private val context: Context) {
                     progress("글자 뽑는 중…")
                     PdfTools.extractText(context, src, out)
                 }
-                fmt == SrcFormat.HWP -> lo(hwpToOdt(src, work, progress), out, "txt", progress)
+                fmt.isHangul -> lo(hangulToOdt(src, fmt, work, progress), out, "txt", progress)
                 fmt.isText -> lo(src, out, "txt", progress)
                 else -> throw UserError("이 형식은 텍스트로 바꿀 수 없습니다.")
             }
@@ -128,22 +129,27 @@ class Converter(private val context: Context) {
                 progress("PDF 만드는 중…")
                 PdfTools.imageToPdf(src, out); out
             }
-            fmt == SrcFormat.HWP -> lo(hwpToOdt(src, work, progress), out, "pdf", progress)
-            fmt.isText || fmt.isSlides -> lo(src, out, "pdf", progress)
+            fmt.isHangul -> lo(hangulToOdt(src, fmt, work, progress), out, "pdf", progress)
+            fmt.isText || fmt.isSlides || fmt.isDrawing -> lo(src, out, "pdf", progress)
             else -> throw UserError("지원하지 않는 입력 형식입니다.")
         }
     }
 
-    private fun hwpToOdt(src: File, work: File, progress: (String) -> Unit): File {
+    /** 한글 문서(HWP·HWPX)는 LibreOffice 가 읽지 못해서 앱에서 ODT 로 먼저 바꾼다. */
+    private fun hangulToOdt(src: File, fmt: SrcFormat, work: File, progress: (String) -> Unit): File {
         progress("한글 문서 읽는 중…")
-        val odt = File(work, "hwp.odt")
+        val odt = File(work, "hangul.odt")
+        val hwpx = fmt == SrcFormat.HWPX
         try {
-            mod.callAttr("hwp_to_odt", src.path, odt.path)
+            mod.callAttr(if (hwpx) "hwpx_to_odt" else "hwp_to_odt", src.path, odt.path)
         } catch (e: PyException) {
-            Log.w(TAG, "hwp_to_odt failed", e)
-            throw UserError("한글(HWP) 파일을 읽지 못했습니다. 암호가 걸렸거나(배포용 문서 포함) 지원하지 않는 버전일 수 있습니다." + detail(e))
+            Log.w(TAG, "hangul to odt failed", e)
+            throw UserError(
+                (if (hwpx) "한글(HWPX) 파일을 읽지 못했습니다. 암호가 걸렸거나 손상된 파일일 수 있습니다."
+                else "한글(HWP) 파일을 읽지 못했습니다. 암호가 걸렸거나(배포용 문서 포함) 지원하지 않는 버전일 수 있습니다.") + detail(e)
+            )
         }
-        if (!odt.exists() || odt.length() == 0L) throw UserError("한글(HWP) 파일을 읽지 못했습니다.")
+        if (!odt.exists() || odt.length() == 0L) throw UserError("한글 파일을 읽지 못했습니다.")
         return odt
     }
 
@@ -170,7 +176,20 @@ class Converter(private val context: Context) {
         val fmt = Formats.detect(src) ?: return src
         if (fmt == SrcFormat.ENCRYPTED_OFFICE || fmt == SrcFormat.IMAGE) return src
         val named = File(work, "input.${fmt.ext}")
-        if (!named.exists()) src.copyTo(named)
+        if (named.exists()) return named
+        if (fmt == SrcFormat.TXT || fmt == SrcFormat.HTML) {
+            // 한국어 윈도우의 메모장 파일(CP949)이나 UTF-16 은 UTF-8 로 바꿔 넘긴다 — 그대로 두면 글자가 깨진다
+            val head = src.inputStream().use { input -> ByteArray(4096).let { it.copyOf(maxOf(0, input.read(it))) } }
+            val charset = Formats.textCharset(head)
+            if (charset != null && charset != Charsets.UTF_8) {
+                named.outputStream().use { out ->
+                    if (fmt == SrcFormat.TXT) out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
+                    src.reader(charset).use { r -> out.writer(Charsets.UTF_8).let { w -> r.copyTo(w); w.flush() } }
+                }
+                return named
+            }
+        }
+        src.copyTo(named)
         return named
     }
 

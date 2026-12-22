@@ -5,7 +5,8 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
-    <!-- 인터넷 권한 없음: 모든 변환을 기기 안에서 한다 -->
+    <!-- 문서 엔진(Converter-Core)을 처음 한 번 내려받을 때만 쓴다. 변환은 모두 기기 안에서 하고 파일은 보내지 않는다 -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"

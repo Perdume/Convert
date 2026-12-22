@@ -92,11 +92,13 @@ docker run -p 8000:8000 converter
 
 ## 안드로이드 앱 (APK)
 
-`android/` 폴더의 앱은 **서버 없이 휴대폰 안에서** 변환합니다. LibreOffice를 안드로이드용으로
-줄여 빌드한 엔진(`mobile-engine/`)과 pyhwp를 앱에 넣었고, 인터넷 권한이 없습니다.
+`android/` 폴더의 앱은 **서버 없이 휴대폰 안에서** 변환합니다.
 
-- 앱 설명·지원 변환표: [`android/README.md`](android/README.md)
-- 엔진 빌드 방법·LibreOffice에서 바꾼 부분: [`mobile-engine/README.md`](mobile-engine/README.md)
-- GitHub에서 빌드: `android/ci/build-engine-apk.yml`을 `.github/workflows/`로 옮긴 뒤 Actions → "Build APK with LibreOffice engine". 완성된 APK는 Releases에 올라갑니다.
+- 문서 엔진(LibreOffice 기반)은 별도 저장소 [Converter-Core](https://github.com/Perdume/Converter-Core)에 있습니다.
+  앱에는 들어 있지 않고, 처음 실행할 때 **엔진 다운로드**를 눌러 한 번 받습니다(약 62MB).
+- 한글(HWP)은 pyhwp로, 한글(HWPX)은 `android/app/src/main/python/hwpx_odt.py`로 읽어 엔진에 넘깁니다.
+- 변환은 모두 기기 안에서 하고 파일은 밖으로 보내지 않습니다. 인터넷은 엔진을 받을 때만 씁니다.
+- 앱 설명·지원 형식: [`android/README.md`](android/README.md)
+- GitHub에서 빌드: Actions에서 워크플로 실행 → 완성된 APK는 Releases에 올라갑니다 (5~10분).
 
-앱에 들어가는 pyhwp는 AGPL-3.0, LibreOffice는 MPL-2.0입니다 (이 저장소의 코드는 MIT).
+앱에 들어가는 pyhwp는 AGPL-3.0, 엔진(LibreOffice)은 MPL-2.0입니다 (이 저장소의 코드는 MIT).

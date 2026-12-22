@@ -27,13 +27,13 @@ class EngineClient(private val context: Context) {
     private var bound = false
     private val pending = ArrayDeque<() -> Unit>()
     private val jobs = HashMap<String, Callback>()
-    var onStatus: ((engineBundled: Boolean) -> Unit)? = null
+    var onStatus: ((engineInstalled: Boolean) -> Unit)? = null
 
     private val incoming = Messenger(object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
             val d = msg.data
             if (msg.what == EngineService.MSG_STATUS) {
-                onStatus?.invoke(d.getBoolean(EngineService.KEY_BUNDLED))
+                onStatus?.invoke(d.getBoolean(EngineService.KEY_INSTALLED))
                 return
             }
             val id = d.getString(EngineService.KEY_JOB) ?: return
@@ -75,6 +75,11 @@ class EngineClient(private val context: Context) {
             bound = false
             service = null
         }
+    }
+
+    /** 엔진이 설치되어 있는지 다시 묻는다 (결과는 [onStatus] 로 온다) */
+    fun requestStatus() {
+        if (service != null) send(EngineService.MSG_STATUS, Bundle()) else bind()
     }
 
     fun convert(input: File, target: Target, password: String?, work: File, cb: Callback) {

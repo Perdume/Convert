@@ -33,7 +33,7 @@ class EngineService : Service() {
                 val data = Bundle(msg.data)
                 when (msg.what) {
                     MSG_STATUS -> workHandler.post {
-                        send(reply, MSG_STATUS, Bundle().apply { putBoolean(KEY_BUNDLED, converter.engineBundled()) })
+                        send(reply, MSG_STATUS, Bundle().apply { putBoolean(KEY_INSTALLED, converter.engineInstalled()) })
                     }
                     MSG_CONVERT -> workHandler.post { runJob(reply, data) }
                 }
@@ -109,6 +109,6 @@ class EngineService : Service() {
         const val KEY_OUTPUT = "output"
         const val KEY_TEXT = "text"
         const val KEY_WRONG = "wrong"
-        const val KEY_BUNDLED = "bundled"
+        const val KEY_INSTALLED = "installed"
     }
 }

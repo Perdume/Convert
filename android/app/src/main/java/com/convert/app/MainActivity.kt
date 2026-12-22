@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.convert.lokit.EnginePack
 import java.io.File
 import java.util.UUID
 
@@ -46,6 +47,7 @@ class MainActivity : AppCompatActivity() {
 
     private val picked = mutableListOf<Picked>()
     private var busy = false
+    private var downloadingEngine = false
 
     private val prefs by lazy { getSharedPreferences("convert", MODE_PRIVATE) }
 
@@ -77,9 +79,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         client = EngineClient(applicationContext)
-        client.onStatus = { bundled ->
-            findViewById<View>(R.id.engineWarning).visibility = if (bundled) View.GONE else View.VISIBLE
-        }
+        client.onStatus = { installed -> showEngineCard(!installed) }
+        findViewById<Button>(R.id.engineDownload).setOnClickListener { downloadEngine() }
         client.bind()
 
         pickBtn.setOnClickListener { pickFiles.launch(arrayOf("*/*")) }
@@ -104,6 +105,61 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         client.unbind()
         super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ 엔진 내려받기
+
+    private fun showEngineCard(show: Boolean) {
+        val card = findViewById<View>(R.id.engineCard)
+        if (downloadingEngine) return           // 내려받는 중에는 진행 표시를 그대로 둔다
+        card.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        val text = findViewById<TextView>(R.id.engineText)
+        val button = findViewById<Button>(R.id.engineDownload)
+        if (EnginePack.deviceSupported()) {
+            text.text = getString(R.string.engine_needed, (EnginePack.CURRENT.downloadSize / 1_000_000).toInt())
+            button.visibility = View.VISIBLE
+        } else {
+            text.text = getString(R.string.engine_unsupported)
+            button.visibility = View.GONE
+        }
+    }
+
+    private fun downloadEngine() {
+        if (downloadingEngine) return
+        downloadingEngine = true
+        val text = findViewById<TextView>(R.id.engineText)
+        val button = findViewById<Button>(R.id.engineDownload)
+        val bar = findViewById<ProgressBar>(R.id.engineProgress)
+        button.isEnabled = false
+        bar.visibility = View.VISIBLE
+        bar.progress = 0
+        val app = applicationContext
+        Thread {
+            val result = runCatching {
+                EnginePack.download(app) { done, total ->
+                    runOnUiThread {
+                        bar.progress = (done * 1000 / total).toInt()
+                        text.text = getString(R.string.engine_downloading,
+                            (done * 100 / total).toInt(), (done / 1_000_000).toInt(), (total / 1_000_000).toInt())
+                    }
+                }
+            }
+            runOnUiThread {
+                downloadingEngine = false
+                button.isEnabled = true
+                bar.visibility = View.GONE
+                result.onSuccess {
+                    toast(getString(R.string.engine_ready))
+                    showEngineCard(false)
+                    client.requestStatus()
+                }.onFailure { e ->
+                    showEngineCard(true)
+                    toast(if (e is EnginePack.InstallError) e.message ?: "엔진을 설치하지 못했습니다."
+                          else "엔진을 설치하지 못했습니다. (${e.javaClass.simpleName})")
+                }
+            }
+        }.start()
     }
 
     // ------------------------------------------------------------------ 파일 받기

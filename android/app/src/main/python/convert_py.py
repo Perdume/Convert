@@ -1,6 +1,7 @@
 """앱 안에서 Python으로 처리하는 변환 (Chaquopy).
 
 - HWP → ODT        : pyhwp (서버 app/hwp5odt_worker.py 와 같은 방식)
+- HWPX → ODT       : hwpx_odt.py
 - 페이지 이미지 → PPTX / DOCX / HWPX : 서버 app/convert.py 의 _pdf_to_* 와 같은 결과
 
 페이지 이미지는 Kotlin 쪽에서 안드로이드 PdfRenderer 로 그려 PNG 파일로 넘긴다.
@@ -49,6 +50,12 @@ def hwp_to_odt(src, dst):
             hwp5file.close()
     finally:
         pkg.close()
+
+
+def hwpx_to_odt(src, dst):
+    """HWPX 문서를 ODT로 (hwpx_odt.py — 표준 라이브러리만 쓴다)."""
+    import hwpx_odt
+    hwpx_odt.hwpx_to_odt(str(src), str(dst))
 
 
 def pages_to_pptx(pages, dst):
