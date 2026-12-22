@@ -9,6 +9,7 @@ import java.io.File
 
 /**
  * 기기 안의 LibreOffice(LibreOfficeKit)로 문서를 변환한다.
+ * 엔진 자체는 앱에 들어 있지 않고, 내려받은 엔진 팩([EnginePack])에서 불러온다.
  *
  * - LibreOffice는 프로세스당 하나만 띄울 수 있고 동시에 한 문서씩만 다룰 수 있다.
  *   그래서 모든 호출을 이 객체의 lock 으로 순서대로 처리한다.
@@ -37,25 +38,29 @@ object LoEngine {
     @Volatile private var pendingPassword: String? = null
     @Volatile private var passwordAsked = 0
 
-    /** 엔진(LibreOffice)을 넣어 빌드한 APK인지 — 엔진 없이 빌드하면 assets 가 비어 있다 */
-    fun isBundled(context: Context): Boolean = hasAssets(context)
-
-    private fun hasAssets(context: Context): Boolean =
-        runCatching { context.assets.list("program")?.contains("services.rdb") == true }.getOrDefault(false)
+    /** 검증된 엔진 팩이 설치되어 있는지 */
+    fun isInstalled(context: Context): Boolean = EnginePack.isInstalled(context)
 
     fun init(context: Context) {
         synchronized(lock) {
             if (office != null) return
             initError?.let { throw EngineUnavailable("문서 엔진을 시작하지 못했습니다.", it) }
-            if (!hasAssets(context)) {
-                val e = EngineUnavailable("이 앱에는 문서 엔진(LibreOffice)이 들어 있지 않습니다. 엔진을 포함해 다시 빌드해야 합니다.")
-                initError = e
-                throw e
+            // 엔진이 아직 없을 때는 오류를 기억해 두지 않는다 — 내려받은 뒤 다시 시도할 수 있어야 한다
+            if (!EnginePack.isInstalled(context)) {
+                throw EngineUnavailable("문서 엔진이 아직 없습니다. 첫 화면에서 '엔진 다운로드'를 눌러 주세요.")
             }
             try {
                 val t0 = System.currentTimeMillis()
-                unpackAssets(context)
-                LibreOfficeKit.init(context.applicationContext)
+                val assets = EnginePack.assets(context)
+                unpackAssets(context, assets)
+                val pack = EnginePack.packFile(context).path
+                try {
+                    LibreOfficeKit.init(context.applicationContext, pack, assets, EnginePack.libPrefixInPack(context))
+                } catch (e: UnsatisfiedLinkError) {
+                    // 팩 안의 .so 를 바로 불러오지 못하는 기기: 풀어 놓고 다시
+                    Log.w(TAG, "loading libraries from inside the pack failed, extracting", e)
+                    LibreOfficeKit.init(context.applicationContext, pack, assets, EnginePack.extractLibs(context))
+                }
                 if (!LibreOfficeKit.isInitialized()) throw IllegalStateException("LibreOfficeKit init failed")
                 val o = Office(LibreOfficeKit.getLibreOfficeKitHandle())
                 o.setOptionalFeatures(LOK_FEATURE_DOCUMENT_PASSWORD)
@@ -71,28 +76,28 @@ object LoEngine {
     }
 
     /**
-     * assets/unpack 안의 파일(sofficerc, 형식 정보 rdb, 글꼴, fonts.conf)을 앱 데이터 폴더로 푼다.
-     * 엔진은 이 파일들을 APK 안이 아니라 실제 파일로 읽는다 (LibreOffice 뷰어 앱이 하던 일).
-     * 앱을 새로 설치·업데이트했을 때만 다시 푼다.
+     * 엔진 팩의 assets/unpack 안의 파일(sofficerc, 형식 정보 rdb, 글꼴, fonts.conf)을 앱 데이터 폴더로 푼다.
+     * 엔진은 이 파일들을 팩 안이 아니라 실제 파일로 읽는다 (LibreOffice 뷰어 앱이 하던 일).
+     * 엔진 버전이 바뀌었을 때만 다시 푼다.
      */
-    private fun unpackAssets(context: Context) {
+    private fun unpackAssets(context: Context, assets: android.content.res.AssetManager) {
         val dataDir = File(context.applicationInfo.dataDir)
         val stamp = File(dataDir, "program/.unpacked")
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+        val version = EnginePack.CURRENT.apkSha256
         if (stamp.exists() && stamp.readText() == version) return
         stamp.delete()
-        copyAssetDir(context, "unpack", dataDir)
+        copyAssetDir(assets, "unpack", dataDir)
         stamp.parentFile?.mkdirs()
         stamp.writeText(version)
     }
 
-    private fun copyAssetDir(context: Context, assetPath: String, target: File) {
-        val children = context.assets.list(assetPath).orEmpty()
+    private fun copyAssetDir(assets: android.content.res.AssetManager, assetPath: String, target: File) {
+        val children = assets.list(assetPath).orEmpty()
         if (children.isEmpty()) {   // 파일
             target.parentFile?.mkdirs()
-            context.assets.open(assetPath).use { input -> target.outputStream().use { input.copyTo(it) } }
+            assets.open(assetPath).use { input -> target.outputStream().use { input.copyTo(it) } }
         } else {
-            children.forEach { copyAssetDir(context, "$assetPath/$it", File(target, it)) }
+            children.forEach { copyAssetDir(assets, "$assetPath/$it", File(target, it)) }
         }
     }
 

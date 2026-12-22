@@ -14,15 +14,10 @@ android {
         applicationId = "com.convert.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
-        // 엔진(LibreOffice)과 Python 모두 arm64 로만 넣는다 — 요즘 휴대폰은 거의 다 arm64
+        versionCode = 3
+        versionName = "3.0"
+        // 엔진 팩(LibreOffice)이 arm64 전용이라 Python 도 arm64 로만 넣는다
         ndk { abiFilters += "arm64-v8a" }
-    }
-
-    // LibreOffice 엔진은 APK 안의 assets 를 압축되지 않은 상태로만 읽는다 (lo-bootstrap.c)
-    androidResources {
-        noCompress += ""
     }
 
     signingConfigs {

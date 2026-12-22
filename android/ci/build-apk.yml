@@ -1,39 +1,48 @@
-name: Build Android APK
+# 앱 APK 빌드 (GitHub Actions) — 5~10분
+#
+# 사용하려면 이 파일 내용으로 .github/workflows/ 의 워크플로를 바꾸세요
+# (기존 build-engine-apk.yml 을 지우고 이 파일을 .github/workflows/build-apk.yml 로).
+# Actions 탭 → "Build APK" → Run workflow. 끝나면 Releases 에 APK가 올라간다.
+#
+# 앱에는 문서 엔진이 들어 있지 않다. 엔진은 앱이 처음 실행될 때
+# https://github.com/Perdume/Converter-Core 에서 내려받는다.
+name: Build APK
 
-# 엔진(LibreOffice) 없이 앱만 빠르게 빌드한다 — 코드가 컴파일되는지 확인용.
-# 엔진을 넣은 APK는 build-engine-apk.yml 을 쓴다.
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - "android/**"
-      - ".github/workflows/android.yml"
+
+permissions:
+  contents: write   # Releases 에 APK 올리기
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04    # 기본 Python 이 3.12 — 앱에 넣는 Python 과 같아야 한다 (Chaquopy)
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Build debug APK
+      - name: 테스트 + APK 빌드
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: document-converter-apk-no-engine
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      - name: APK 이름 붙이기
+        id: apk
+        run: |
+          name="document-converter-${{ github.run_number }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "size=$(du -h "$name" | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Releases 에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "apk-${{ github.run_number }}" "${{ steps.apk.outputs.name }}" \
+            --target "${{ github.sha }}" --prerelease \
+            --title "문서 변환기 APK #${{ github.run_number }} (${{ steps.apk.outputs.size }})" \
+            --notes "문서 엔진은 앱에서 '엔진 다운로드'를 눌러 받습니다. 디버그 키로 서명되어 이전 빌드 위에 덮어 설치되지 않을 수 있습니다 — 그럴 때는 먼저 앱을 지우고 설치하세요."

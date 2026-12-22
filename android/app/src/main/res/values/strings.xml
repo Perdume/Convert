@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">문서 변환기</string>
-    <string name="subtitle">한글·워드·파워포인트·PDF를 휴대폰 안에서 바꿉니다. 파일은 밖으로 보내지 않습니다.</string>
-    <string name="engine_missing">이 앱은 문서 엔진(LibreOffice) 없이 빌드되었습니다. PDF·사진 변환만 됩니다.</string>
+    <string name="subtitle">한글·워드·파워포인트·PDF를 휴대폰 안에서 바꿉니다. 파일은 밖으로 보내지 않습니다. (인터넷은 엔진을 내려받을 때만 씁니다)</string>
+    <string name="engine_needed">워드·파워포인트·한글 문서를 바꾸려면 문서 엔진이 필요합니다. 처음 한 번만 내려받으면 됩니다. (약 %1$dMB, 와이파이 권장)
+PDF와 사진 변환은 엔진 없이도 됩니다.</string>
+    <string name="engine_download">엔진 다운로드</string>
+    <string name="engine_downloading">엔진 내려받는 중… %1$d%% (%2$d / %3$dMB)</string>
+    <string name="engine_unsupported">이 기기에서는 문서 엔진을 쓸 수 없습니다 (64비트 ARM 기기 전용). PDF와 사진 변환만 됩니다.</string>
+    <string name="engine_ready">문서 엔진을 설치했습니다.</string>
     <string name="pick_files">파일 고르기</string>
     <string name="choose_target">무엇으로 바꿀까요?</string>
     <string name="convert">변환하기</string>
